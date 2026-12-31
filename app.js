@@ -225,10 +225,12 @@ function dedilha(c, onde, forca, lado, em, vel) {
   }
   return true;
 }
+// Esticar é silencioso: a corda só treme na tela. O som sai apenas quando o dedo passa por ela.
+function treme(c) { c.t0 = performance.now(); c.amp = 0.22; c.onde = 0.5; c.lado = 1; }
 function movePonta(c, ponta, p) {
   c[ponta] = fr(p);
   const n = notaDoTamanho(tam(c), c.nota);
-  if (n !== c.nota) { c.nota = n; dedilha(c, 0.5, 0.22, 1); }
+  if (n !== c.nota) { c.nota = n; treme(c); }
 }
 function soltaPonta(c) {
   c.presa = Math.max(0, c.presa - 1);
@@ -314,7 +316,7 @@ function processaMaos(lista, agora) {
   const [m0, m1] = maos;
   if (m0?.pinca && m1?.pinca && !m0.pega && !m1.pega) {
     const c = novaCorda(m0.ponto, m1.ponto);
-    if (c) { m0.pega = agarra(c, 'a'); m1.pega = agarra(c, 'b'); dedilha(c, 0.5, 0.25, 1); botoes(); }
+    if (c) { m0.pega = agarra(c, 'a'); m1.pega = agarra(c, 'b'); treme(c); botoes(); }
   }
   for (const h of maos) {
     if (!h || h.visto !== agora) continue;
