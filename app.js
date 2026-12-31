@@ -47,27 +47,66 @@ function notaDoTamanho(L, atual) {
 }
 
 /* ---------- 2) som: corda dedilhada (Karplus-Strong) + sala ---------- */
-let ac = null, saida, sala;
+let ac = null, saida, sala, mudo = null, acordando = null;
 const amostras = new Map();
-function ligaSom() {
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} // iPhone no silencioso também toca
-  if (!ac) {
-    ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-    const comp = ac.createDynamicsCompressor();
-    comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.2;
-    saida = ac.createGain(); saida.gain.value = 0.8;
-    saida.connect(comp); comp.connect(ac.destination);
-    const sr = ac.sampleRate, n = Math.floor(sr * 2.4), ir = ac.createBuffer(2, n, sr);
-    for (let c = 0; c < 2; c++) {
-      const d = ir.getChannelData(c); let lp = 0;
-      for (let i = 0; i < n; i++) { const t = i / n; lp += (Math.random() * 2 - 1 - lp) * (0.55 - 0.42 * t); d[i] = lp * Math.pow(1 - t, 3.2); }
-    }
-    const conv = ac.createConvolver(); conv.buffer = ir;
-    sala = ac.createGain(); sala.gain.value = 0.42;
-    sala.connect(conv); conv.connect(saida);
+function criaSom() {
+  ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -12; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.2;
+  saida = ac.createGain(); saida.gain.value = 1.5;
+  saida.connect(comp); comp.connect(ac.destination);
+  const sr = ac.sampleRate, n = Math.floor(sr * 2.4), ir = ac.createBuffer(2, n, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c); let lp = 0;
+    for (let i = 0; i < n; i++) { const t = i / n; lp += (Math.random() * 2 - 1 - lp) * (0.55 - 0.42 * t); d[i] = lp * Math.pow(1 - t, 3.2); }
   }
-  if (ac.state !== 'running') ac.resume().catch(() => {});
+  const conv = ac.createConvolver(); conv.buffer = ir;
+  sala = ac.createGain(); sala.gain.value = 0.42;
+  sala.connect(conv); conv.connect(saida);
+  ac.onstatechange = pintaSom;
 }
+// Pede ao iPhone para tocar mesmo com a chave no silencioso.
+function modoMusica() {
+  try {
+    if (navigator.audioSession) { navigator.audioSession.type = 'auto'; navigator.audioSession.type = 'playback'; return; }
+    if (!mudo && /iP(hone|ad|od)/.test(navigator.userAgent)) { // iOS antigo: um áudio mudo em laço faz o mesmo papel
+      const b = new Uint8Array(44 + 800).fill(128), v = new DataView(b.buffer), w = (o, s) => [...s].forEach((c, k) => { b[o + k] = c.charCodeAt(0); });
+      w(0, 'RIFF'); v.setUint32(4, 836, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, 800, true);
+      mudo = new Audio('data:audio/wav;base64,' + btoa(String.fromCharCode(...b))); mudo.loop = true; mudo.setAttribute('playsinline', '');
+    }
+    mudo?.play().catch(() => {});
+  } catch {}
+}
+function ligaSom() {
+  if (!ac || ac.state === 'closed') { modoMusica(); criaSom(); }
+  acorda();
+}
+// O iPhone interrompe o áudio ao abrir a câmera, ao trocar de app e em ligações: aqui ele volta.
+function acorda() {
+  if (!ac) return Promise.resolve(false);
+  if (ac.state === 'running') return Promise.resolve(true);
+  if (!acordando) {
+    const este = ac;
+    acordando = Promise.race([este.resume().catch(() => {}), new Promise((r) => setTimeout(r, 500))]).then(() => { acordando = null; pintaSom(); return este === ac && este.state === 'running'; });
+  }
+  return acordando;
+}
+// Recomeça o áudio do zero.
+function refazSom() {
+  const velho = ac; ac = null; acordando = null;
+  if (velho) { velho.onstatechange = null; velho.close().catch(() => {}); }
+  modoMusica(); criaSom(); vigia.t = -1; vigia.parado = 0;
+  return acorda();
+}
+const vigia = { em: 0, t: -1, parado: 0 };
+function vigiaSom(agora) {
+  if (!ac || agora - vigia.em < 1000) return;
+  vigia.em = agora;
+  if (ac.state === 'running' && ac.currentTime !== vigia.t) { vigia.t = ac.currentTime; vigia.parado = 0; return; }
+  vigia.parado++;
+  if (vigia.parado % 6 === 4) refazSom(); else if (ac.state !== 'running') acorda();
+}
+function pintaSom() { const ok = ac?.state === 'running'; $('som').classList.toggle('parado', !ok); $('som').setAttribute('aria-label', ok ? 'Som ligado. Toque para testar' : 'Som parado. Toque para ligar'); }
 function amostra(m) {
   if (amostras.has(m)) return amostras.get(m);
   const sr = ac.sampleRate, f = 440 * 2 ** ((m - 69) / 12);
@@ -94,7 +133,11 @@ function amostra(m) {
   return buf;
 }
 function toca(m, forca, pan) {
-  if (!ac || ac.state !== 'running') return;
+  if (!ac) return;
+  if (ac.state !== 'running') { acorda().then((ok) => { if (ok) soa(m, forca, pan); }); return; }
+  soa(m, forca, pan);
+}
+function soa(m, forca, pan) {
   const s = ac.createBufferSource(); s.buffer = amostra(m);
   const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700 + forca * 7500; lp.Q.value = 0.4;
   const g = ac.createGain(); g.gain.value = 0.12 + 0.6 * forca;
@@ -384,6 +427,7 @@ function botoes() { $('desfazer').disabled = $('limpar').disabled = !cordas.leng
 let dicaAntes = null;
 function dica() {
   let d = '';
+  if (performance.now() < recadoAte) { if (dicaAntes !== recado) { dicaAntes = recado; $('dica').hidden = false; $('dica').textContent = recado; } return; }
   const m = maos.filter((h) => h?.pts).length, presas = cordas.some((c) => c.presa);
   if (camera) {
     if (!cordas.length) d = m === 0 ? 'Mostre as duas mãos para a câmera' : m === 1 ? 'Falta a outra mão' : 'Junte polegar e indicador nas duas mãos e afaste';
@@ -396,6 +440,11 @@ function dica() {
 }
 function limpaTudo() { for (const h of maos) if (h) h.pega = null; for (const d of dedos.values()) d.pega = null; cordas = []; botoes(); }
 $('limpar').onclick = () => { limpaTudo(); log('limpar', 'sem cordas'); };
+let recado = '', recadoAte = 0;
+$('som').onclick = () => {
+  refazSom().then(() => { [0, 2, 4].forEach((k, i) => setTimeout(() => ac && toca(notas[Math.min(notas.length - 1, 5 + k)], 0.7, 0), i * 170)); });
+  recado = 'Ouviu três notas? Se não, aumente o volume'; recadoAte = performance.now() + 4500;
+};
 $('desfazer').onclick = () => { const c = cordas[cordas.length - 1]; if (!c) return; for (const h of [...maos, ...dedos.values()]) if (h?.pega?.c === c) h.pega = null; cordas.pop(); botoes(); };
 $('abre').onclick = () => { painelAberto = !painelAberto; $('corpo').hidden = !painelAberto; $('abre').setAttribute('aria-expanded', painelAberto); };
 $('tom').append(...NOMES.map((n, i) => new Option(n, i)));
@@ -442,7 +491,7 @@ async function carregaRastreador() {
     baixa(V + 'modelo-maos.txt', tm, (n) => { feito.m = n; pinta(); }),
     baixa(V + 'vision_wasm_internal.wasm', tw, (n) => { feito.w = n; pinta(); }),
   ]);
-  diz('Preparando');
+  diz('Preparando. A primeira vez demora mais.');
   // o modelo vai em base64 porque nem toda hospedagem serve arquivos .task
   const cru = atob(new TextDecoder().decode(texto)), modelo = new Uint8Array(cru.length);
   for (let i = 0; i < cru.length; i++) modelo[i] = cru.charCodeAt(i);
@@ -467,7 +516,7 @@ $('ligar').onclick = async () => {
     video.srcObject = fluxo; await video.play().catch(() => {});
     try { await carregaRastreador(); } catch (e) { fluxo.getTracks().forEach((x) => x.stop()); throw e; }
     limpaTudo(); camera = fluxo; fluxo.getVideoTracks()[0].onended = () => desliga('A câmera foi desligada.');
-    diz(''); $('barra').hidden = true; abrePalco(); ligaSom(); acordado();
+    diz(''); $('barra').hidden = true; abrePalco(); refazSom(); acordado();
   } catch (e) {
     console.error(e); $('barra').hidden = true;
     diz(ERROS[e.name] || 'Não consegui carregar o rastreador de mãos. Confira a internet e tente de novo.');
@@ -480,7 +529,9 @@ function desliga(msg) {
 }
 $('desligar').onclick = () => desliga('');
 async function acordado() { try { trava = await navigator.wakeLock?.request('screen'); } catch {} }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && camera) { acordado(); video.play().catch(() => {}); if (ac?.state !== 'running') ac?.resume().catch(() => {}); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && camera) { acordado(); video.play().catch(() => {}); } if (document.visibilityState === 'visible' && ac) ac.suspend().catch(() => {}).then(acorda); });
+// no iPhone, só o fim do toque conta como permissão para ligar o som
+for (const n of ['touchend', 'pointerup', 'click', 'keydown']) document.addEventListener(n, () => { if (ac && ac.state !== 'running') acorda(); }, { capture: true, passive: true });
 
 let nq = 0, tq = 0;
 function laco(t) {
@@ -491,6 +542,7 @@ function laco(t) {
     try { processaMaos(rastreador.detectForVideo(video, relogio).landmarks, t); } catch (e) { console.error(e); }
     nq++; if (t - tq > 1000) { $('fps').textContent = Math.round(nq * 1000 / (t - tq)) + ' fps'; nq = 0; tq = t; }
   }
+  vigiaSom(t);
   desenha(t);
   if (!naEntrada) { contagem(); dica(); }
 }
