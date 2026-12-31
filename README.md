@@ -18,6 +18,13 @@ Instrumento tocado no ar, pela câmera. Junte polegar e indicador nas duas mãos
 
 Sem câmera também funciona. No celular, dois dedos esticam e um toca. No computador, clique e arraste para esticar e passe o mouse para tocar.
 
+## As notas
+
+- Afinação em temperamento igual, A4 = 440 Hz, de C2 a C6.
+- A altura segue a lei das cordas: metade do comprimento soa uma oitava acima, 2/3 soa uma quinta acima. A nota é encaixada na mais próxima da escala.
+- Doze tons e quinze escalas, da cromática aos modos gregos, com a grafia certa de sustenidos e bemóis.
+- Com duas cordas ou mais, o painel mostra a cifra do acorde quando reconhece um.
+
 ## Rodar no computador
 
 A câmera só abre em `https` ou em `localhost`:

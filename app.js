@@ -18,32 +18,75 @@ const AJUSTE = {
 };
 
 /* ---------- 1) notas ---------- */
-const NOMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+// Afinação: temperamento igual, A4 = 440 Hz. Cores: uma por nota da oitava.
 const CORES = ['#ff62c8', '#ff7d7d', '#ff9f4a', '#4fe0ff', '#7dffb0', '#c9ff5e', '#ff8ad9', '#ffe45e', '#9a8cff', '#5ea8ff', '#ffb8f2', '#58ffe0'];
+const LETRAS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'], NATURAL = [0, 2, 4, 5, 7, 9, 11];
+// Cada escala é escrita pelos graus: 1 é a tônica, b abaixa e # sobe meio tom.
 const ESCALAS = {
-  hirajoshi: ['Hirajoshi', [0, 2, 3, 7, 8]],
-  pentaMaior: ['Pentatônica maior', [0, 2, 4, 7, 9]],
-  pentaMenor: ['Pentatônica menor', [0, 3, 5, 7, 10]],
-  maior: ['Maior', [0, 2, 4, 5, 7, 9, 11]],
-  menor: ['Menor', [0, 2, 3, 5, 7, 8, 10]],
+  cromatica: ['Cromática (12 notas)', '1 b2 2 b3 3 4 #4 5 b6 6 b7 7'],
+  maior: ['Maior', '1 2 3 4 5 6 7'],
+  menor: ['Menor natural', '1 2 b3 4 5 b6 b7'],
+  menorHarm: ['Menor harmônica', '1 2 b3 4 5 b6 7'],
+  menorMel: ['Menor melódica', '1 2 b3 4 5 6 7'],
+  dorico: ['Dórico', '1 2 b3 4 5 6 b7'],
+  frigio: ['Frígio', '1 b2 b3 4 5 b6 b7'],
+  lidio: ['Lídio', '1 2 3 #4 5 6 7'],
+  mixolidio: ['Mixolídio', '1 2 3 4 5 6 b7'],
+  locrio: ['Lócrio', '1 b2 b3 4 b5 b6 b7'],
+  pentaMaior: ['Pentatônica maior', '1 2 3 5 6'],
+  pentaMenor: ['Pentatônica menor', '1 b3 4 5 b7'],
+  blues: ['Blues', '1 b3 4 b5 5 b7'],
+  tonsInteiros: ['Tons inteiros', '1 2 3 #4 #5 b7'],
+  hirajoshi: ['Hirajoshi', '1 2 b3 5 b6'],
 };
-let tom = 0, escala = 'hirajoshi', notas = [];
-function montaNotas() {
-  const graus = ESCALAS[escala][1];
-  notas = [];
-  const base = 48 + (tom > 6 ? tom - 12 : tom);
-  for (let m = base; m <= base + 36; m++) if (graus.includes((m - base) % 12)) notas.push(m);
+const GRAVE = 36, AGUDA = 84; // de C2 a C6
+let tom = 0, escala = 'maior', notas = [], grafia = {};
+const acidente = (n) => (n < 0 ? '♭'.repeat(-n) : '♯'.repeat(n));
+const mod = (n, m) => ((n % m) + m) % m;
+const graus = (e) => ESCALAS[e][1].split(' ').map((g) => { const n = +g.slice(-1) - 1, alt = g[0] === 'b' ? -1 : g[0] === '#' ? 1 : 0; return { letra: n, semi: NATURAL[n] + alt }; });
+// Escolhe a escrita correta (F♯ ou G♭, C♯ menor em vez de D♭ menor): a que usa menos acidentes.
+function escreve(tonica, e) {
+  let melhor = null;
+  for (let l = 0; l < 7; l++) {
+    const at = mod(tonica - NATURAL[l] + 6, 12) - 6; if (Math.abs(at) > 1) continue;
+    const mapa = {}; let custo = 0;
+    for (const g of graus(e)) {
+      const li = (l + g.letra) % 7, pc = mod(tonica + g.semi, 12), ac = mod(pc - NATURAL[li] + 6, 12) - 6;
+      mapa[pc] = { letra: LETRAS[li], ac }; custo += Math.abs(ac) + (Math.abs(ac) > 1 ? 2 : 0);
+    }
+    if (!melhor || custo < melhor.custo) melhor = { custo, mapa, tonica: LETRAS[l] + acidente(at) };
+  }
+  return melhor;
 }
-const nome = (m) => NOMES[m % 12] + (Math.floor(m / 12) - 1);
+function montaNotas() {
+  const g = graus(escala).map((x) => x.semi), w = escreve(tom, escala);
+  grafia = w.mapa; notas = [];
+  for (let m = GRAVE; m <= AGUDA; m++) if (g.includes(mod(m - tom, 12))) notas.push(m);
+}
+const classe = (pc) => { const n = grafia[pc]; return n ? n.letra + acidente(n.ac) : ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'][pc]; };
+const nome = (m) => classe(m % 12) + (Math.floor((m - (grafia[m % 12]?.ac || 0)) / 12) - 1); // o número da oitava segue a letra: C♭4 soa como B3
 const cor = (m) => CORES[m % 12];
-// Corda comprida = grave, corda curta = aguda.
+const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+const vizinha = (m) => notas.reduce((x, n) => (Math.abs(n - m) < Math.abs(x - m) ? n : x));
+// Lei das cordas (Pitágoras, Mersenne): a frequência é inversa ao comprimento.
+// Metade do tamanho = uma oitava acima; 2/3 = uma quinta acima.
 function notaDoTamanho(L, atual) {
-  const lo = 0.12 * U, hi = Math.min(0.62 * U, 0.86 * Math.max(W, H));
-  const k = (1 - clamp((L - lo) / (hi - lo), 0, 1)) * (notas.length - 1);
+  const x = 48 - 12 * Math.log2(Math.max(L, 1) / (0.62 * U)), perto = vizinha(x);
   // folga para a nota não ficar piscando entre duas vizinhas
-  const i = notas.indexOf(atual);
-  if (i >= 0 && Math.abs(k - i) < 0.62) return atual;
-  return notas[Math.round(k)];
+  if (notas.includes(atual) && Math.abs(x - atual) < Math.abs(x - perto) + 0.4) return atual;
+  return perto;
+}
+// Nome do acorde formado pelas cordas esticadas.
+const ACORDES = [['', [0, 4, 7]], ['m', [0, 3, 7]], ['7', [0, 4, 7, 10]], ['m7', [0, 3, 7, 10]], ['7M', [0, 4, 7, 11]], ['m(7M)', [0, 3, 7, 11]], ['6', [0, 4, 7, 9]], ['m6', [0, 3, 7, 9]], ['9', [0, 2, 4, 7, 10]], ['m9', [0, 2, 3, 7, 10]], ['7M(9)', [0, 2, 4, 7, 11]], ['add9', [0, 2, 4, 7]], ['m(add9)', [0, 2, 3, 7]], ['sus4', [0, 5, 7]], ['sus2', [0, 2, 7]], ['7sus4', [0, 5, 7, 10]], ['°', [0, 3, 6]], ['°7', [0, 3, 6, 9]], ['m7(♭5)', [0, 3, 6, 10]], ['aum', [0, 4, 8]], ['5', [0, 7]]];
+function acorde(ms) {
+  if (ms.length < 2) return '';
+  const pcs = [...new Set(ms.map((m) => m % 12))], baixo = Math.min(...ms) % 12;
+  for (const r of [baixo, ...pcs.filter((p) => p !== baixo)]) {
+    const s = pcs.map((p) => mod(p - r, 12)).sort((x, y) => x - y).join();
+    const a = ACORDES.find((c) => c[1].join() === s);
+    if (a) return classe(r) + a[0] + (r === baixo ? '' : '/' + classe(baixo));
+  }
+  return '';
 }
 
 /* ---------- 2) som: corda dedilhada (Karplus-Strong) + sala ---------- */
@@ -109,29 +152,36 @@ function vigiaSom(agora) {
 function pintaSom() { const ok = ac?.state === 'running'; $('som').classList.toggle('parado', !ok); $('som').setAttribute('aria-label', ok ? 'Som ligado. Toque para testar' : 'Som parado. Toque para ligar'); }
 function amostra(m) {
   if (amostras.has(m)) return amostras.get(m);
-  const sr = ac.sampleRate, f = 440 * 2 ** ((m - 69) / 12);
+  const sr = ac.sampleRate, f = hz(m);
   const dura = clamp(4.2 - (m - 40) * 0.045, 1.6, 4.2), n = Math.floor(sr * dura);
   const buf = ac.createBuffer(1, n, sr), out = buf.getChannelData(0);
-  const S = 0.32, total = sr / f - S, N = Math.floor(total - 0.3), fr = total - N, ap = (1 - fr) / (1 + fr);
+  // atraso exato do filtro e do passa-tudo na frequência da nota
+  const S = 0.32, om = 2 * Math.PI * f / sr, atraso = Math.atan2(S * Math.sin(om), 1 - S + S * Math.cos(om)) / om;
+  const total = sr / f - atraso, N = Math.floor(total - 0.3), fr = total - N, ap = Math.sin((1 - fr) * om / 2) / Math.sin((1 + fr) * om / 2);
   const linha = new Float32Array(N + 1), exc = new Float32Array(N + 1);
   let lp = 0, media = 0;
   for (let i = 0; i <= N; i++) { lp += (Math.random() * 2 - 1 - lp) * 0.5; exc[i] = lp; media += lp / (N + 1); }
   const pal = Math.max(1, Math.round(N * 0.21)); // onde a "palheta" bate na corda
   for (let i = 0; i <= N; i++) linha[i] = exc[i] - media - (exc[(i + pal) % (N + 1)] - media) * 0.85;
   const rho = 10 ** (-3 / (f * dura * 0.95));
+  const k1 = 2 * Math.cos(om), cai = Math.exp(-2.6 / sr), sobe = 400 / sr;
+  let env = 1, s1 = 0, s2 = -Math.sin(om);
   let p = 0, xa = 0, x1 = 0, y1 = 0, pico = 0;
   for (let i = 0; i < n; i++) {
     const x = linha[p], filt = rho * ((1 - S) * x + S * xa); xa = x;
     const y = ap * filt + x1 - ap * y1; x1 = filt; y1 = y;
     linha[p] = y; p = p + 1 >= N ? 0 : p + 1;
-    const t = i / sr, corpo = Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 2.6) * Math.min(1, t * 400) * 0.16;
-    out[i] = x + corpo; const a = Math.abs(out[i]); if (a > pico) pico = a;
+    const sen = k1 * s1 - s2; s2 = s1; s1 = sen; env *= cai;
+    out[i] = x + sen * env * Math.min(1, i * sobe) * 0.16; const a = Math.abs(out[i]); if (a > pico) pico = a;
   }
   const g = 0.85 / (pico || 1), fim = Math.floor(sr * 0.08);
   for (let i = 0; i < n; i++) out[i] *= g * (i > n - fim ? (n - i) / fim : 1);
   amostras.set(m, buf);
   return buf;
 }
+// Prepara as notas da escala aos poucos, para a primeira vez de cada uma não engasgar a imagem.
+let fila = 0;
+function aquece() { clearTimeout(fila); const m = ac && notas.find((n) => !amostras.has(n)); if (m) { amostra(m); fila = setTimeout(aquece, 90); } }
 function toca(m, forca, pan) {
   if (!ac) return;
   if (ac.state !== 'running') { acorda().then((ok) => { if (ok) soa(m, forca, pan); }); return; }
@@ -214,7 +264,7 @@ function passaDedo(p, q, dt, minimo) {
     if (c.presa > 1) continue;
     const k = cruza(p, q, c); if (!k) continue;
     if (dedilha(c, k.u, clamp(vel / U / 5, 0.18, 1), k.lado, k.em, v)) {
-      toques++; log(`toque ${Math.round(vel)} px/s`, `nota ${nome(c.nota)}`, cor(c.nota));
+      toques++; log(`toque ${Math.round(vel)} px/s`, `${nome(c.nota)} ${Math.round(hz(c.nota))} Hz`, cor(c.nota));
     }
   }
 }
@@ -302,7 +352,7 @@ palco.addEventListener('pointerdown', (e) => {
     else for (const c of cordas) { // encostar em cima da corda também toca
       const a = px(c.a), b = px(c.b), L = tam(c) || 1, u = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (L * L);
       const h = Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / L;
-      if (u > 0 && u < 1 && h < 14 && dedilha(c, u, 0.55, 1, p)) { toques++; log('toque na tela', `nota ${nome(c.nota)}`, cor(c.nota)); }
+      if (u > 0 && u < 1 && h < 14 && dedilha(c, u, 0.55, 1, p)) { toques++; log('toque na tela', `${nome(c.nota)} ${Math.round(hz(c.nota))} Hz`, cor(c.nota)); }
     }
   }
   dedos.set(e.pointerId, d);
@@ -419,7 +469,7 @@ function log(oque, efeito, corDaLinha) {
 }
 let contaAntes = '';
 function contagem() {
-  const m = maos.filter((h) => h?.pts).length, s = camera ? `mãos ${m}|pontos ${m * 21}|cordas ${cordas.length}` : `cordas ${cordas.length}|toques ${toques}`;
+  const ac_ = acorde(cordas.map((c) => c.nota)), m = maos.filter((h) => h?.pts).length, s = [...(camera ? [`mãos ${m}`] : []), `cordas ${cordas.length}`, ac_ ? `acorde ${ac_}` : camera ? `pontos ${m * 21}` : `toques ${toques}`].join('|');
   if (s === contaAntes) return; contaAntes = s;
   $('conta').replaceChildren(...s.split('|').map((x) => { const e = document.createElement('span'); e.textContent = x; return e; }));
 }
@@ -442,20 +492,20 @@ function limpaTudo() { for (const h of maos) if (h) h.pega = null; for (const d 
 $('limpar').onclick = () => { limpaTudo(); log('limpar', 'sem cordas'); };
 let recado = '', recadoAte = 0;
 $('som').onclick = () => {
-  refazSom().then(() => { [0, 2, 4].forEach((k, i) => setTimeout(() => ac && toca(notas[Math.min(notas.length - 1, 5 + k)], 0.7, 0), i * 170)); });
+  refazSom().then(() => { [0, 4, 7].forEach((k, i) => setTimeout(() => ac && toca(vizinha(60 + tom + k), 0.7, 0), i * 170)); });
   recado = 'Ouviu três notas? Se não, aumente o volume'; recadoAte = performance.now() + 4500;
 };
 $('desfazer').onclick = () => { const c = cordas[cordas.length - 1]; if (!c) return; for (const h of [...maos, ...dedos.values()]) if (h?.pega?.c === c) h.pega = null; cordas.pop(); botoes(); };
 $('abre').onclick = () => { painelAberto = !painelAberto; $('corpo').hidden = !painelAberto; $('abre').setAttribute('aria-expanded', painelAberto); };
-$('tom').append(...NOMES.map((n, i) => new Option(n, i)));
+function nomesDosTons() { $('tom').replaceChildren(...Array.from({ length: 12 }, (_, i) => new Option(escreve(i, escala).tonica, i))); $('tom').value = tom; }
 $('escala').append(...Object.entries(ESCALAS).map(([k, v]) => new Option(v[0], k)));
 const guarda = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 try {
   const t = +localStorage.getItem('cordas.tom'), e = localStorage.getItem('cordas.escala');
   if (t > 0 && t < 12) tom = t; if (ESCALAS[e]) escala = e;
 } catch {}
-$('tom').value = tom; $('escala').value = escala;
-function mudaEscala() { tom = +$('tom').value; escala = $('escala').value; guarda('cordas.tom', tom); guarda('cordas.escala', escala); montaNotas(); for (const c of cordas) c.nota = notaDoTamanho(tam(c)); }
+nomesDosTons(); $('escala').value = escala;
+function mudaEscala() { tom = +$('tom').value; escala = $('escala').value; guarda('cordas.tom', tom); guarda('cordas.escala', escala); montaNotas(); nomesDosTons(); for (const c of cordas) c.nota = notaDoTamanho(tam(c)); aquece(); }
 $('tom').onchange = $('escala').onchange = mudaEscala;
 
 /* ---------- entrada ---------- */
@@ -465,12 +515,12 @@ function cordasDaEntrada() {
   const y0 = H * (H > W ? 0.42 : 0.3), alt = H * (H > W ? 0.24 : 0.46), x0 = H > W ? 0.06 : 0.42, x1 = H > W ? 0.94 : 0.95;
   [[0, 0.98, 0.10, 0], [0.05, 0.88, 0.34, 0.2], [0.02, 0.74, 0.62, 0.42], [0.16, 0.72, 0.86, 0.68], [0.5, 0.98, 1, 0.62]].forEach(([a, b, ya, yb], i) => {
     const X = (u) => (x0 + (x1 - x0) * u) * W, c = novaCorda({ x: X(a), y: y0 + alt * ya }, { x: X(b), y: y0 + alt * yb });
-    c.nota = notas[[4, 6, 8, 10, 12][i] % notas.length];
+    c.nota = vizinha([48, 55, 62, 64, 71][i] + tom);
   });
 }
 function abrePalco() { naEntrada = false; toques = 0; dicaAntes = null; $('entrada').hidden = true; $('hud').hidden = false;  $('nomepainel').textContent = camera ? 'rastreamento ao vivo' : 'cordas ao vivo'; if (!camera) $('fps').textContent = ''; botoes(); }
 function diz(txt) { $('aviso').hidden = !txt; $('aviso').textContent = txt || ''; }
-$('semcam').onclick = () => { ligaSom(); limpaTudo(); abrePalco(); };
+$('semcam').onclick = () => { ligaSom(); limpaTudo(); abrePalco(); aquece(); };
 
 /* ---------- 7) câmera e rastreador ---------- */
 let trava = null, camera = null, rastreador = null, ultimoTempo = -1, relogio = 0;
@@ -516,7 +566,7 @@ $('ligar').onclick = async () => {
     video.srcObject = fluxo; await video.play().catch(() => {});
     try { await carregaRastreador(); } catch (e) { fluxo.getTracks().forEach((x) => x.stop()); throw e; }
     limpaTudo(); camera = fluxo; fluxo.getVideoTracks()[0].onended = () => desliga('A câmera foi desligada.');
-    diz(''); $('barra').hidden = true; abrePalco(); refazSom(); acordado();
+    diz(''); $('barra').hidden = true; abrePalco(); refazSom(); aquece(); acordado();
   } catch (e) {
     console.error(e); $('barra').hidden = true;
     diz(ERROS[e.name] || 'Não consegui carregar o rastreador de mãos. Confira a internet e tente de novo.');
@@ -548,5 +598,6 @@ function laco(t) {
 }
 montaNotas(); addEventListener('resize', mede); mede();
 if (!navigator.mediaDevices?.getUserMedia) diz('A câmera não abre dentro deste aplicativo. Abra no Safari ou no Chrome, ou toque só na tela.');
-window.__cordas = () => ({ cordas: cordas.map((c) => ({ n: nome(c.nota), L: Math.round(tam(c)), presa: c.presa })), toques, maos: maos.map((h) => h && { pinca: h.pinca, abertura: +h.abertura.toFixed(2), pega: !!h.pega }), linhas: linhas.map((l) => l[0] + ' → ' + l[1]), som: ac?.state });
+window.__cordas = () => ({ acorde: acorde(cordas.map((c) => c.nota)), cordas: cordas.map((c) => ({ n: nome(c.nota), L: Math.round(tam(c)), presa: c.presa })), toques, maos: maos.map((h) => h && { pinca: h.pinca, abertura: +h.abertura.toFixed(2), pega: !!h.pega }), linhas: linhas.map((l) => l[0] + ' → ' + l[1]), som: ac?.state });
 requestAnimationFrame(laco);
+window.__teoria = { escreve, acorde, graus, amostra, hz, ESCALAS, som: () => ac, notas: () => notas.map(nome), muda: (t, e) => { $('escala').value = e; tom = t; $('tom').value = t; mudaEscala(); return $('conta') && notas.map(nome); }, notaDoTamanho, U: () => U };
