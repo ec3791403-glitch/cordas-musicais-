@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Cordas de luz</title>
+<meta name="claude:search" content="Instrumento musical tocado no ar pela câmera: a pessoa junta polegar e indicador nas duas mãos, estica uma corda de luz neon e toca passando o dedo. Também funciona só com toque na tela. Fundo azul-cobalto, cordas coloridas que vibram, esqueleto das mãos em vermelho e verde. Outros nomes: harpa de luz, air harp, hand tracking, laser harp.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#17227d">
+<!-- Só conversa com os arquivos desta página: a imagem da câmera não tem para onde ir. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2317227d'/%3E%3Cpath d='M5 11 27 6' stroke='%23ffe45e' stroke-width='3'/%3E%3Cpath d='M5 19 24 14' stroke='%23ff62c8' stroke-width='3'/%3E%3Cpath d='M7 27 27 19' stroke='%234fe0ff' stroke-width='3'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:"Familjen Grotesk";src:url(vendor/familjen.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--cobalto:#17227d;--fundo:#0e1552;--branco:#fff;--amarelo:#ffe45e;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--cobalto);color:var(--branco);color-scheme:dark;font:500 17px/1.45 "Familjen Grotesk",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#palco{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+#cam{position:fixed;width:2px;height:2px;opacity:0;pointer-events:none}
+[hidden]{display:none!important}
+button,select{font:inherit;color:inherit;min-height:44px;border-radius:6px;border:0;cursor:pointer}
+:focus-visible{outline:3px solid var(--amarelo);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="palco" aria-label="Palco: as cordas aparecem e são tocadas aqui"></canvas>
+<video id="cam" playsinline muted autoplay></video>
+
+<style>
+#entrada{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(20px,5vw,56px);pointer-events:none}
+#entrada h1{font-size:clamp(44px,12vw,104px);line-height:.94;letter-spacing:-.035em;margin:0 0 14px;font-weight:700;max-width:7em}
+#entrada p{margin:0;max-width:25em;text-wrap:pretty}
+#entrada .baixo{display:grid;gap:12px;justify-items:start;max-width:420px}
+#entrada button{pointer-events:auto}
+#ligar{background:var(--amarelo);color:#11183f;font-weight:700;font-size:19px;padding:14px 24px;min-height:56px}
+#semcam{background:none;padding:0;text-decoration:underline;text-underline-offset:4px}
+#entrada small{font-size:15px;line-height:1.4;color:#cfd5ff}
+#barra{height:8px;width:min(320px,80vw);background:#0b1147;border-radius:4px;overflow:hidden}
+#barra i{display:block;height:100%;width:0;background:var(--amarelo)}
+</style>
+<main id="entrada">
+  <div>
+    <h1>Cordas de luz</h1>
+    <p id="chamada">Estique cordas no ar com as mãos e toque com o dedo. Pode testar já: passe o dedo nestas aqui.</p>
+  </div>
+  <div class="baixo">
+    <p id="aviso" role="status" hidden></p>
+    <div id="barra" hidden><i></i></div>
+    <button id="ligar">Ligar a câmera</button>
+    <button id="semcam">Tocar só na tela</button>
+    <small id="priv">A imagem da câmera fica no seu aparelho. Nada é gravado nem enviado.</small>
+  </div>
+</main>
+
+<style>
+#dica{position:fixed;top:max(14px,env(safe-area-inset-top));left:0;right:0;margin:auto;width:fit-content;max-width:calc(100vw - 32px);background:var(--fundo);padding:9px 16px;border-radius:6px;font-size:17px;text-align:center;pointer-events:none}
+#hud{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;pointer-events:none}
+#hud>*{pointer-events:auto}
+#hud button,#hud select{background:var(--fundo);padding:0 13px;font-size:16px}
+#hud>button{display:flex;align-items:center;gap:7px}
+#hud button:disabled{opacity:.45;cursor:default}
+#hud select{appearance:none;-webkit-appearance:none;padding-right:28px;background:var(--fundo) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 11px center}
+#painel{margin-left:auto;order:9;width:min(340px,100%);background:#0a0a0ce8;border:1px solid #ffffff59;font:500 13px/1.5 var(--mono);color:#dcdce4}
+#painel>button{width:100%;min-height:44px;background:none;border-radius:0;display:flex;justify-content:space-between;align-items:center;font:inherit;padding:0 10px;color:#fff}
+#fps{color:#5dff62}
+#corpo{border-top:1px solid #ffffff59;padding:6px 10px 8px}
+#conta{color:#ffd98a;display:flex;gap:14px;white-space:nowrap}
+#linhas{list-style:none;margin:2px 0 0;padding:0;height:calc(1.5em*7);overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+#linhas li{display:flex;justify-content:space-between;gap:10px;white-space:nowrap}
+#linhas b{color:#fff;font-weight:500;flex:none}#linhas span{overflow:hidden;text-overflow:ellipsis}
+@media(max-width:640px){#painel{order:-1;width:290px;max-width:100%;margin-left:calc(100% - min(290px,100%))}#linhas{height:calc(1.5em*4)}#dica{font-size:16px}#hud{gap:7px;flex-wrap:wrap}#hud>button span{display:none}#hud>button{padding:0 12px}#hud>#escala{flex:1 1 100px}#hud select{padding-left:11px;padding-right:22px;background-position:right 8px center}}
+@media(max-height:460px){#linhas{height:calc(1.5em*3)}}
+</style>
+<div id="dica" role="status" hidden></div>
+<div id="hud" hidden>
+  <select id="tom" aria-label="Tom"></select>
+  <select id="escala" aria-label="Escala"></select>
+  <button id="desfazer" aria-label="Desfazer a última corda"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h8a5 5 0 0 1 0 9H8"/></svg><span>Desfazer</span></button>
+  <button id="limpar" aria-label="Limpar todas as cordas"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h14M8 5V3h4v2M5 5l1 12h8l1-12"/></svg><span>Limpar</span></button>
+  <button id="desligar">Sair</button>
+  <section id="painel" aria-label="Rastreamento ao vivo">
+    <button id="abre" aria-expanded="true"><span id="nomepainel">rastreamento ao vivo</span><span id="fps">toque</span></button>
+    <div id="corpo"><div id="conta"></div><ul id="linhas"></ul></div>
+  </section>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
