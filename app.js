@@ -97,7 +97,8 @@ function criaSom() {
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -12; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.2;
   saida = ac.createGain(); saida.gain.value = 1.5;
-  saida.connect(comp); comp.connect(ac.destination);
+  const teto = ac.createGain(); teto.gain.value = 0.72; // folga para não chiar no pico
+  saida.connect(comp); comp.connect(teto); teto.connect(ac.destination);
   const sr = ac.sampleRate, n = Math.floor(sr * 2.4), ir = ac.createBuffer(2, n, sr);
   for (let c = 0; c < 2; c++) {
     const d = ir.getChannelData(c); let lp = 0;

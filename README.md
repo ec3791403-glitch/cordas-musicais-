@@ -2,7 +2,7 @@
 
 Diversão férias
 
-Toque aqui: https://ec3791403-glitch.github.io/cordas-musicais-/
+Toque aqui: https://cordas-musicais.pages.dev
 
 Instrumento tocado no ar, pela câmera. Junte polegar e indicador nas duas mãos, afaste para esticar uma corda, solte para prender e passe o dedo para tocar.
 
